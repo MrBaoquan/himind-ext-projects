@@ -9,6 +9,46 @@ import (
 	"testing"
 )
 
+func TestValidateWebProjectRejectsMissingProject(t *testing.T) {
+	_, err := validateWebProject(input{ProjectRoot: filepath.Join(t.TempDir(), "missing"), CliPath: "myriad.exe"})
+	if err == nil {
+		t.Fatal("expected missing project root to fail")
+	}
+}
+
+func TestValidateWebProjectRequiresCliPath(t *testing.T) {
+	_, err := validateWebProject(input{ProjectRoot: t.TempDir(), CliPath: filepath.Join(t.TempDir(), "missing-myriad.exe")})
+	if err == nil {
+		t.Fatal("expected missing CLI executable to fail")
+	}
+}
+
+func TestCliFailureReceiptPreservesExitAndOutput(t *testing.T) {
+	receipt := cliFailureReceipt("partial output", "Project root is invalid", 2)
+	if receipt["ok"] != false || receipt["exit_code"] != 2 || receipt["stdout"] != "partial output" || receipt["stderr"] != "Project root is invalid" {
+		t.Fatalf("unexpected CLI failure receipt: %#v", receipt)
+	}
+}
+
+func TestCliCompatiblePathRemovesWindowsExtendedPrefix(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{name: "drive", path: `\\?\F:\workspace\project`, want: `F:\workspace\project`},
+		{name: "unc", path: `\\?\UNC\server\share\project`, want: `\\server\share\project`},
+		{name: "ordinary", path: `F:\workspace\project`, want: `F:\workspace\project`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := cliCompatiblePath(test.path); got != test.want {
+				t.Fatalf("cliCompatiblePath(%q) = %q, want %q", test.path, got, test.want)
+			}
+		})
+	}
+}
+
 func TestParseDocxExtractsParagraphsAndTables(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "script.docx")

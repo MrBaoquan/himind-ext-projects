@@ -33,6 +33,7 @@ type input struct {
 	Items               []evidenceItem `json:"items"`
 	OutputDir           string         `json:"output_dir"`
 	CliPath             string         `json:"cli_path"`
+	RuntimeID           string         `json:"runtime_id"`
 	BridgePath          string         `json:"bridge_path"`
 	SmokeScript         string         `json:"smoke_script_path"`
 	Port                int            `json:"port"`
@@ -138,11 +139,17 @@ func handle(request jsonrpc.Request) (any, *jsonrpc.Error) {
 	case "exhibit.web.dev.start":
 		result, err := startDevelopmentSession(in)
 		return rpcResult(result, err)
+	case "exhibit.preview.start", "exhibit.preview.status", "exhibit.preview.stop", "exhibit.preview.build", "exhibit.preview.verify":
+		result, err := runConversationPreview(in, strings.TrimPrefix(request.Method, "exhibit.preview."))
+		return rpcResult(result, err)
 	case "exhibit.web.dev.status":
 		result, err := runMyriadArgs(in, []string{"dev", "status", strings.TrimSpace(in.ProjectRoot)}, strings.TrimSpace(in.ProjectRoot), 2*time.Minute)
 		return rpcResult(result, err)
 	case "exhibit.web.dev.stop":
 		result, err := runMyriadArgs(in, []string{"dev", "stop", strings.TrimSpace(in.ProjectRoot)}, strings.TrimSpace(in.ProjectRoot), 2*time.Minute)
+		return rpcResult(result, err)
+	case "exhibit.web.validate":
+		result, err := validateWebProject(in)
 		return rpcResult(result, err)
 	case "exhibit.web.dist.verify":
 		result, err := verifyDist(in)
@@ -301,6 +308,27 @@ func startDevelopmentSession(in input) (map[string]any, error) {
 	if projectRoot == "" || !pathIsDir(projectRoot) {
 		return nil, errors.New("project_root is required and must be a directory")
 	}
+	sessionPath := filepath.Join(projectRoot, ".myriadbox", "dev-session.json")
+	if info, err := os.Stat(sessionPath); err == nil && !info.IsDir() {
+		status, statusErr := runMyriadArgs(in, []string{"dev", "status", projectRoot}, projectRoot, 2*time.Minute)
+		if statusErr != nil {
+			return nil, fmt.Errorf("existing development session could not be checked: %w", statusErr)
+		}
+		if status["ok"] == true && status["processAlive"] == true {
+			session, _ := status["session"].(map[string]any)
+			mode := "browser"
+			if in.Shell {
+				mode = "shell"
+			}
+			if session["mode"] != mode || ((in.Mock || in.NoProvider) && session["providerMode"] == "real") {
+				return nil, errors.New("the existing development session uses a different mode or a real provider; stop it explicitly before starting this preview")
+			}
+			status["reused"] = true
+			return status, nil
+		}
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("development session file could not be checked: %w", err)
+	}
 	args := []string{"dev", "start", projectRoot, "--json"}
 	if in.Shell {
 		args = append(args, "--shell")
@@ -320,7 +348,11 @@ func startDevelopmentSession(in input) (map[string]any, error) {
 	if in.CdpPort > 0 {
 		args = append(args, "--cdp-port", fmt.Sprintf("%d", in.CdpPort))
 	}
-	return runMyriadArgs(in, args, projectRoot, 2*time.Minute)
+	result, err := runMyriadArgs(in, args, projectRoot, 2*time.Minute)
+	if err == nil && result != nil {
+		result["reused"] = false
+	}
+	return result, err
 }
 
 func verifyDist(in input) (map[string]any, error) {
@@ -333,6 +365,14 @@ func verifyDist(in input) (map[string]any, error) {
 		dist = filepath.Join(projectRoot, "dist")
 	}
 	return runMyriadArgs(in, []string{"dist", "verify", dist}, projectRoot, 2*time.Minute)
+}
+
+func validateWebProject(in input) (map[string]any, error) {
+	projectRoot := strings.TrimSpace(in.ProjectRoot)
+	if projectRoot == "" || !pathIsDir(projectRoot) {
+		return nil, errors.New("project_root is required and must be a directory")
+	}
+	return runMyriadArgs(in, []string{"validate", projectRoot}, projectRoot, 2*time.Minute)
 }
 
 func readProjectLogs(in input) (map[string]any, error) {
@@ -450,7 +490,7 @@ func runTool(executable string, args []string, workingDirectory string, timeout 
 	var stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	commandErr := cmd.Run()
 	exitCode := -1
 	if cmd.ProcessState != nil {
 		exitCode = cmd.ProcessState.ExitCode()
@@ -461,13 +501,13 @@ func runTool(executable string, args []string, workingDirectory string, timeout 
 		"exit_code":  exitCode,
 		"stdout":     strings.TrimSpace(stdout.String()),
 		"stderr":     strings.TrimSpace(stderr.String()),
-		"ok":         err == nil && exitCode == 0,
+		"ok":         commandErr == nil && exitCode == 0,
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		result["timed_out"] = true
 	}
-	if err != nil {
-		result["error"] = err.Error()
+	if commandErr != nil {
+		result["error"] = commandErr.Error()
 	}
 	return result
 }
@@ -657,9 +697,15 @@ func smokeRuntime(in input) (map[string]any, error) {
 }
 
 func runProcessJSON(executable string, args []string, workingDirectory string, timeout time.Duration) (map[string]any, error) {
+	executable = cliCompatiblePath(executable)
+	workingDirectory = cliCompatiblePath(workingDirectory)
+	commandArgs := make([]string, len(args))
+	for index, arg := range args {
+		commandArgs[index] = cliCompatiblePath(arg)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd := exec.CommandContext(ctx, executable, commandArgs...)
 	cmd.Dir = workingDirectory
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -670,21 +716,58 @@ func runProcessJSON(executable string, args []string, workingDirectory string, t
 		return nil, errors.New("command timed out")
 	}
 	text := strings.TrimSpace(stdout.String())
+	exitCode := 0
+	if err != nil {
+		exitCode = -1
+		if cmd.ProcessState != nil {
+			exitCode = cmd.ProcessState.ExitCode()
+		}
+	}
 	if text == "" {
+		if err != nil {
+			return cliFailureReceipt(text, stderr.String(), exitCode), nil
+		}
 		return nil, fmt.Errorf("command produced no JSON output: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	var result map[string]any
-	if err := json.Unmarshal([]byte(text), &result); err != nil {
+	if parseErr := json.Unmarshal([]byte(text), &result); parseErr != nil {
 		lines := strings.Split(text, "\n")
 		if lastErr := json.Unmarshal([]byte(lines[len(lines)-1]), &result); lastErr != nil {
-			return nil, fmt.Errorf("command output is not JSON: %w: %s", err, text)
+			if err != nil {
+				return cliFailureReceipt(text, stderr.String(), exitCode), nil
+			}
+			return nil, fmt.Errorf("command output is not JSON: %w: %s", parseErr, text)
 		}
 	}
 	if err != nil {
-		result["exit_code"] = cmd.ProcessState.ExitCode()
+		result["ok"] = false
+		result["exit_code"] = exitCode
+		result["stdout"] = text
 		result["stderr"] = strings.TrimSpace(stderr.String())
+	} else {
+		result["exit_code"] = 0
 	}
 	return result, nil
+}
+
+func cliCompatiblePath(value string) string {
+	if len(value) >= len(`\\?\UNC\`) && strings.EqualFold(value[:len(`\\?\UNC\`)], `\\?\UNC\`) {
+		return `\\` + value[len(`\\?\UNC\`):]
+	}
+	if strings.HasPrefix(value, `\\?\`) {
+		return value[len(`\\?\`):]
+	}
+	return value
+}
+
+func cliFailureReceipt(stdout, stderr string, exitCode int) map[string]any {
+	return map[string]any{
+		"schema_version": "myriadbox-cli-receipt/v1",
+		"ok":             false,
+		"exit_code":      exitCode,
+		"stdout":         strings.TrimSpace(stdout),
+		"stderr":         strings.TrimSpace(stderr),
+	}
 }
 func rpcResult(result any, err error) (any, *jsonrpc.Error) {
 	if err != nil {

@@ -36,15 +36,17 @@ description: 使用 MyriadBox 模板、AI/CDP 调试、体验门禁和多目标�
 
 ## AI 调试循环
 
-1. 用 `exhibit.web.dev.start` 启动开发会话；纯页面可用浏览器模式。需要真实节点数据但不想启动全屏壳时传 `provider=true`，由本地 sidecar 读取 `config/private/andx.node.json` 并代理 `/providers/*`；真实壳调试传 `shell=true`。
+1. 在 HiMind Agent 对话右侧打开“万象匣”，选择已登记工作区内的 H5 工程和支持 `dev stop --session-id` 的 MyriadBox CLI。插件通过 CLI 核对并优先复用同一工程的浏览器开发会话。新建会话使用 `mock=true` 和 `no_provider=true`。需要真实节点数据时用单独的 `provider=true` 开发模式，由本地 sidecar 读取 `config/private/andx.node.json` 并代理 `/providers/*`，密钥仅留在私有配置。Windows 壳调试使用 `shell=true`。
 2. 无真实硬件时传 `mock=true`，禁止把 Mock 结果写成真机证据。需要真实数据时传 `provider=true` 且不能与 `mock=true` 同时使用；密钥只写私有配置，不进入 H5、日志或证据。
-3. 读取返回的 `httpUrl`、`cdpUrl`、`bridgeUrl` 和 `sessionFile`。
-4. Playwright 使用 `connectOverCDP(cdpUrl)` 连接 WebView2；浏览器模式可直接打开 `httpUrl`。
-5. 每个有界变更至少检查：页面入口、console error、网络失败、目标分辨率截图、Provider 可用/离线态。
+3. 对话 Provider 向侧栏返回受管预览与 CLI 会话身份。对话材料保留工程和运行来源标签，本机地址在发送前脱敏。
+4. 浏览器开发模式使用 Agent 受管预览 WebView；其它有明确授权的本机开发流程可在工具侧调试，但不得把 session 的 CDP 地址或令牌放进对话内容。
+5. 每个有界变更至少检查：页面入口、console/page error、网络失败、目标分辨率截图、Provider 可用/离线态。侧栏“回传浏览器错误”会把当前受管 session 的错误摘要加入本轮对话草稿；截图经现有截图对话附件通道加入。
 6. 视频展项检查 Range、播放开始、外部替换配置；实体展项检查输入事件、输出回写和安全停止。
 7. UI 变更检查主操作文案、状态反馈、转场是否卡死、页面动态是否仍在运行，以及 reduced-motion 下是否可操作。
-8. 调试结束调用 `exhibit.web.dev.stop`，不得遗留 Shell 或 Provider 进程。
+8. 侧栏调试结束后可用“停止此开发会话”终止当前绑定的 CLI 运行。单独的本机 CLI 调试沿用 `exhibit.web.dev.stop`。
 9. 调试异常先用 `exhibit.web.logs.read` 查看最近日志，再决定修改。
+
+H5 目标使用 `myriad validate <project>` 检查源工程，使用 `myriad build <project> --target web` 构建浏览器目标。`exhibit.web.dist.verify` 面向包含独立运行时的 Windows dist，不用于 Web target 输出。
 
 ## 体验门禁
 

@@ -504,6 +504,103 @@
       }
     },
     {
+      "id": "exhibit.preview.start",
+      "description": "启动或复用无真实 Provider 的 MyriadBox 浏览器开发会话",
+      "availability": "local",
+      "timeout_seconds": 120,
+      "risk_level": "process",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cli_path": { "type": "string", "maxLength": 2000 },
+          "project_root": { "type": "string", "maxLength": 2000 }
+        },
+        "required": [ "cli_path", "project_root" ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "exhibit.preview.status",
+      "description": "查询 MyriadBox 浏览器开发会话的运行状态",
+      "availability": "local",
+      "timeout_seconds": 120,
+      "risk_level": "read_only",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cli_path": { "type": "string", "maxLength": 2000 },
+          "project_root": { "type": "string", "maxLength": 2000 }
+        },
+        "required": [ "cli_path", "project_root" ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "exhibit.preview.stop",
+      "description": "停止 MyriadBox 浏览器开发会话",
+      "availability": "local",
+      "timeout_seconds": 120,
+      "risk_level": "process",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cli_path": { "type": "string", "maxLength": 2000 },
+          "runtime_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "project_root": { "type": "string", "maxLength": 2000 }
+        },
+        "required": [ "cli_path", "project_root", "runtime_id" ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "exhibit.preview.build",
+      "description": "使用 Mock 设备传输构建 MyriadBox Web 产物",
+      "availability": "local",
+      "timeout_seconds": 1800,
+      "risk_level": "local_write",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cli_path": { "type": "string", "maxLength": 2000 },
+          "project_root": { "type": "string", "maxLength": 2000 }
+        },
+        "required": [ "cli_path", "project_root" ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "exhibit.preview.verify",
+      "description": "校验 MyriadBox H5 工程",
+      "availability": "local",
+      "timeout_seconds": 120,
+      "risk_level": "read_only",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cli_path": { "type": "string", "maxLength": 2000 },
+          "project_root": { "type": "string", "maxLength": 2000 }
+        },
+        "required": [ "cli_path", "project_root" ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "exhibit.web.validate",
+      "description": "调用 MyriadBox CLI 检查 H5 工程结构、源文件与运行配置；返回真实校验收据。",
+      "availability": "local",
+      "timeout_seconds": 120,
+      "risk_level": "read_only",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cli_path": { "type": "string", "maxLength": 2000 },
+          "project_root": { "type": "string", "maxLength": 2000 }
+        },
+        "required": [ "cli_path", "project_root" ],
+        "additionalProperties": false
+      }
+    },
+    {
       "id": "exhibit.web.dist.verify",
       "description": "验证独立 dist 是否包含固定 Core、启动器、内容和 manifest，并拒绝分发元数据。",
       "availability": "local",
@@ -714,5 +811,29 @@
         "additionalProperties": false
       }
     }
-  ]
+  ],
+  "contributes": {
+    "views": [
+      {
+        "id": "exhibit-development-tools.preview",
+        "title": "万象匣",
+        "short_title": "万象匣",
+        "icon": "monitor-play",
+        "location": "plugin_navigation",
+        "entry": "ui/index.html",
+        "presentation": { "default": "embedded" },
+        "conversation_preview": {
+          "title": "MyriadBox · H5 工程运行与验证",
+          "tool_path": { "field": "cli_path", "label": "MyriadBox CLI 路径" },
+          "schema": "himind.conversation-preview/v1",
+          "start_capability": "exhibit.preview.start",
+          "status_capability": "exhibit.preview.status",
+          "stop_capability": "exhibit.preview.stop",
+          "build_capability": "exhibit.preview.build",
+          "verify_capability": "exhibit.preview.verify",
+          "project_root_field": "project_root"
+        }
+      }
+    ]
+  }
 }
