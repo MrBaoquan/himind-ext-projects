@@ -7,10 +7,11 @@
     "testing-quality"
   ],
   "description": "校验、测试、打包和部署 AndX 定制页静态产物。",
-  "release_notes": "开发者凭证代理、工程目标绑定、无设备预览部署、精确发布回执及 Action 契约。",
-  "version": "0.2.0",
+  "release_notes": "0.2.1：声明 HiMind 托管存储布局，兼容 managed-v1。",
+  "version": "0.2.1",
   "entry": "bin/andx-custom-page-tools.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],

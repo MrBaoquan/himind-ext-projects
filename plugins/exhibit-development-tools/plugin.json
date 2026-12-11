@@ -7,10 +7,11 @@
     "content-production"
   ],
   "description": "解析展项脚本、创建 MyriadBox 模板、启动 AI/CDP 调试、检查体验规则、构建多目标产物并生成证据。",
-  "release_notes": "0.6.0：exhibit.project.inspect 增加 mcp 段，读取 MCP for Unity 心跳文件，返回就绪状态、Bridge 端口、工程 pin 版本、引擎版本一致性，并在多实例时提示显式选择目标 Unity。",
-  "version": "0.6.0",
+  "release_notes": "0.6.1：声明 HiMind 托管存储布局，兼容 managed-v1。",
+  "version": "0.6.1",
   "entry": "bin/exhibit-development-tools.exe",
   "runtime": "process-jsonrpc-stdio",
+  "storage": "managed-v1",
   "platforms": [
     "windows-x64"
   ],
